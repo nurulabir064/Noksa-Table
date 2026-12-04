@@ -7,7 +7,7 @@ const prodSite=(process.env.SITE_URL||'https://noksa-table.vercel.app').replace(
 const previewSite=(process.env.CANDIDATE_SITE_URL||'https://noksa-table-n69a541wr-nurulabir064.vercel.app').replace(/\/$/,'');
 const prodSha=process.env.PRODUCTION_SOURCE_SHA||'79c51071377506280fbe4cd5002d05ae00c513db';
 const prodBranch=process.env.PRODUCTION_BRANCH||'chore/sales-readiness-release-gates';
-const candidatePr=Number(process.env.CANDIDATE_PR||13),token=process.env.GITHUB_TOKEN;
+const candidatePr=Number(process.env.CANDIDATE_PR||13);
 const failures=[],unverified=[],stale=[],sources={};
 
 function once(input,method='GET',headers={}) {
@@ -28,29 +28,43 @@ function once(input,method='GET',headers={}) {
  });
 }
 async function request(url,method='GET',headers={}) {
- const started=Date.now(),chain=[];let current=url;
+ const started=Date.now(),chain=[];let current=url,currentHeaders={...headers};
  for(let i=0;i<=6;i++){
-  const r=await once(current,method,headers);chain.push({url:current,status:r.status});
+  const r=await once(current,method,currentHeaders);chain.push({url:current,status:r.status});
   if([301,302,303,307,308].includes(r.status)&&r.headers.location){
    if(i===6)throw Object.assign(new Error('redirect limit exceeded'),{code:'REDIRECT_LIMIT'});
-   current=new URL(r.headers.location,current).toString();continue;
+   const next=new URL(r.headers.location,current);
+   if(next.origin!==new URL(current).origin){
+    for(const key of Object.keys(currentHeaders))if(['authorization','proxy-authorization','cookie'].includes(key.toLowerCase()))delete currentHeaders[key];
+   }
+   current=next.toString();continue;
   }
   return {...r,finalUrl:current,redirects:chain.slice(0,-1),chain,elapsedMs:Date.now()-started};
  }
  throw new Error('redirect loop');
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function isTlsError(error){
+ return /(?:CERT|TLS|SSL|VERIFY|SELF_SIGNED|UNABLE_TO_VERIFY)/i.test(String(error?.code||'')+' '+String(error?.message||''));
+}
 async function retry(fn){
  let last;
  for(let n=1;n<=3;n++){
-  try{const r=await fn();if(r.status>=500&&n<3){last=new Error('HTTP '+r.status);await wait(n*700);continue;}return {...r,attempts:n};}
-  catch(e){last=e;if(n<3)await wait(n*700);}
+  try{
+   const r=await fn();
+   if((r.status>=500||r.status===429)&&n<3){
+    last=new Error('HTTP '+r.status);
+    const retryAfter=Number(r.headers?.['retry-after']);
+    await wait(Number.isFinite(retryAfter)&&retryAfter>0?Math.min(retryAfter*1000,10000):n*1000);
+    continue;
+   }
+   return {...r,attempts:n};
+  }catch(e){last=e;if(n<3)await wait(n*1000);}
  }
  throw last;
 }
 async function api(path){
  const h={accept:'application/vnd.github+json','x-github-api-version':'2022-11-28'};
- if(token)h.authorization='Bearer '+token;
  const r=await retry(()=>request('https://api.github.com/repos/'+repo+'/'+path,'GET',h));
  if(r.status!==200)throw new Error('GitHub API '+path+' HTTP '+r.status);
  return JSON.parse(r.body);
@@ -95,7 +109,7 @@ async function probeRoutes(base,paths,label,expectedStatus=200){
      if(r.body.toLowerCase().includes(phrase.toLowerCase()))stale.push(path+': '+phrase);
   }catch(e){
    results.push({path,error:e.message,code:e.code||null});
-   if(String(e.code||'').startsWith('CERT_')||String(e.code||'').startsWith('ERR_TLS'))failures.push(label+' '+path+': TLS verification failed '+e.message);
+   if(isTlsError(e))failures.push(label+' '+path+': TLS verification failed '+e.message);
    else unverified.push(label+' '+path+': '+(e.code||'NETWORK_ERROR')+' '+e.message);
   }
  });
@@ -156,7 +170,17 @@ const candidateOnlyOnProd=await probeRoutes(prodSite,candidateOnly.map(x=>'/menu
 for(const x of candidateOnlyOnProd) if(x.status===404) x.expected='not released on Production';
 const unknownProd=await probeUnknown(prodSite,'production'),unknownPreview=previewSite?await probeUnknown(previewSite,'preview'):null;
 
-const imageUrls=[...new Set(Object.values(sources).flatMap(x=>x.images))],imageResults=[];
+const allowedImageHosts=new Set(['images.unsplash.com','images.pexels.com']);
+const allImageUrls=[...new Set(Object.values(sources).flatMap(x=>x.images))];
+const imageUrls=allImageUrls.filter(url=>{
+ try{
+  const parsed=new URL(url);
+  if(parsed.protocol==='https:'&&allowedImageHosts.has(parsed.hostname))return true;
+ }catch{}
+ unverified.push('Image URL skipped (HTTPS host not allowlisted): '+url);
+ return false;
+});
+const imageResults=[];
 await mapLimit(imageUrls,6,async(url)=>{
  try{
   let r=await retry(()=>request(url,'HEAD'));
