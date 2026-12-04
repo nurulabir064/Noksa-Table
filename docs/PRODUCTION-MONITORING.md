@@ -2,7 +2,7 @@
 
 ## Schedule and scope
 
-The workflow `.github/workflows/production-monitor.yml` runs daily at 10:15 Asia/Dhaka, can be started manually, and runs on its dedicated branch push. It is read-only and uses Node.js built-ins; it does not install app dependencies.
+The workflow `.github/workflows/production-monitor.yml` runs daily at 10:15 Asia/Dhaka, can be started manually, and runs on its dedicated branch push. It is read-only and uses Node.js built-ins; it does not install app dependencies. GitHub metadata is public, so the script uses unauthenticated GitHub REST requests and does not expose a repository token to code running on pull requests.
 
 It does not place orders, submit forms, read secrets, modify files outside its own run, change repository settings, create PRs, edit environment variables, enable reservations/payments, or deploy.
 
@@ -22,7 +22,7 @@ It does not place orders, submit forms, read secrets, modify files outside its o
 - Candidate-only dish routes are expected to return 404 on Production until release; they are tested for HTTP 200 on the candidate Preview URL.
 - The unknown route must return HTTP 404 on both environments.
 - HTTP 5xx, unexpected route responses, cross-origin redirects, TLS verification failures, missing required homepage security headers, and CSP/image-origin mismatches are failures.
-- DNS/transport failures and Vercel SSO/401/403 restrictions on Preview routes are marked UNVERIFIED. DNS failure across all Production route probes is explicitly not proof of a website outage. The workflow does not bypass or disable Preview protection.
+- DNS/transport failures and Vercel SSO/401/403 restrictions on Preview routes are marked UNVERIFIED. DNS failure across all Production route probes is explicitly not proof of a website outage. The workflow does not bypass or disable Preview protection. Image probes are restricted to HTTPS Unsplash and Pexels image hosts; credentials are stripped on cross-origin redirects.
 - Image content-type confirms reachability only; it does not confirm the photo depicts the right dish or renders correctly.
 - This workflow is not visual browser/device QA. It does not submit contact/order/reservation forms or validate order acceptance, stock, delivery coverage, delivery fee, minimum order, ETA, or actual opening hours.
 
@@ -34,7 +34,7 @@ The candidate defaults to PR #13. The workflow fetches the current PR head SHA a
 
 ## Manual run
 
-GitHub → Actions → Daily Production Monitor → Run workflow. Defaults are prefilled. No new secret or environment variable is required.
+GitHub → Actions → Daily Production Monitor → Run workflow. Defaults are prefilled. No secret or repository token is required. The workflow intentionally does not pass `GITHUB_TOKEN` to the script.
 
 ## Remaining independent monitoring
 
