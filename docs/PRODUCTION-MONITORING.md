@@ -2,7 +2,7 @@
 
 ## Schedule and scope
 
-The workflow `.github/workflows/production-monitor.yml` runs daily at 10:15 Asia/Dhaka, can be started manually, and runs on its dedicated branch push. It is read-only and uses Node.js built-ins; it does not install app dependencies. GitHub metadata is public, so the script uses unauthenticated GitHub REST requests and does not expose a repository token to code running on pull requests.
+The workflow `.github/workflows/production-monitor.yml` runs daily at 10:15 Asia/Dhaka, can be started manually, and runs on its dedicated branch push. It is read-only and uses Node.js built-ins; it does not install app dependencies. The monitor uses the read-only GitHub token only on trusted push, schedule, and manual-dispatch runs. Pull-request runs do not execute the monitor script or receive a token; they perform a syntax-only check.
 
 It does not place orders, submit forms, read secrets, modify files outside its own run, change repository settings, create PRs, edit environment variables, enable reservations/payments, or deploy.
 
@@ -34,7 +34,7 @@ The candidate defaults to PR #13. The workflow fetches the current PR head SHA a
 
 ## Manual run
 
-GitHub → Actions → Daily Production Monitor → Run workflow. Defaults are prefilled. No secret or repository token is required. The workflow intentionally does not pass `GITHUB_TOKEN` to the script.
+GitHub → Actions → Daily Production Monitor → Run workflow. Defaults are prefilled. No manually configured secret is required. The workflow passes the built-in read-only `GITHUB_TOKEN` only to trusted non-pull-request runs.
 
 ## Remaining independent monitoring
 
