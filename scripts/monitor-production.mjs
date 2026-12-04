@@ -66,13 +66,13 @@ function parseData(text){
 async function mapLimit(items,limit,fn){
  let i=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(i<items.length)await fn(items[i++]);}));
 }
-async function probeRoutes(base,paths,label){
+async function probeRoutes(base,paths,label,expectedStatus=200){
  const results=[];
  await mapLimit(paths,8,async(path)=>{
   try{
    const r=await retry(()=>request(base+path));
    const type=String(r.headers['content-type']||''),same=new URL(r.finalUrl).origin===new URL(base).origin;
-   const pass=r.status===200&&type.toLowerCase().includes('text/html')&&same;
+   const pass=expectedStatus===404?(r.status===404&&same):(r.status===200&&type.toLowerCase().includes('text/html')&&same);
    const headers={server:r.headers.server||null,contentType:type,cacheControl:r.headers['cache-control']||null,
     hsts:r.headers['strict-transport-security']||null,csp:r.headers['content-security-policy']||null,
     xContentTypeOptions:r.headers['x-content-type-options']||null,xFrameOptions:r.headers['x-frame-options']||null,
@@ -147,12 +147,8 @@ const previewPaths=['/','/menu','/about','/gallery','/contact','/reservation',..
 const candidateOnly=candidateIds.filter(x=>!prodIds.includes(x));
 const prodRoutes=await probeRoutes(prodSite,prodPaths,'production');
 const previewRoutes=previewSite?await probeRoutes(previewSite,previewPaths,'preview'):[];
-const candidateOnlyOnProd=await probeRoutes(prodSite,candidateOnly.map(x=>'/menu/'+x),'candidate-only-on-production');
-for(const x of candidateOnlyOnProd){
- if(x.status===404) x.expected='not released on Production';
- else if(x.status===200) {x.expected='already present; compare deployed source SHA';unverified.push('Candidate-only route is already live on Production: '+x.path);}
- else if(x.status) failures.push('Candidate-only Production route '+x.path+' returned unexpected HTTP '+x.status);
-}
+const candidateOnlyOnProd=await probeRoutes(prodSite,candidateOnly.map(x=>'/menu/'+x),'candidate-only-on-production',404);
+for(const x of candidateOnlyOnProd) if(x.status===404) x.expected='not released on Production';
 const unknownProd=await probeUnknown(prodSite,'production'),unknownPreview=previewSite?await probeUnknown(previewSite,'preview'):null;
 
 const imageUrls=[...new Set(Object.values(sources).flatMap(x=>x.images))],imageResults=[];
@@ -168,6 +164,10 @@ await mapLimit(imageUrls,6,async(url)=>{
 });
 
 const count=(xs,fn)=>xs.filter(fn).length;
+const home=prodRoutes.find(x=>x.path==='/');
+const requiredHeaders=['hsts','csp','xContentTypeOptions','xFrameOptions','referrerPolicy','permissionsPolicy'];
+const missingHeaders=home?requiredHeaders.filter(k=>!home.headers[k]):requiredHeaders;
+if(missingHeaders.length)failures.push('Production homepage missing security headers: '+missingHeaders.join(', '));
 const summary=[
  '# NOKSHA TABLE Production Monitor','- Run UTC: '+new Date().toISOString(),'- Production URL: '+prodSite,'- Candidate Preview URL: '+previewSite,
  '- Production deployed source SHA: '+prodSha+'; release branch head: '+(branchHead||'unavailable'),
@@ -175,6 +175,8 @@ const summary=[
  '- Production routes: '+count(prodRoutes,x=>x.pass)+' pass / '+count(prodRoutes,x=>x.status&&!x.pass)+' fail / '+count(prodRoutes,x=>x.error)+' unverified of '+prodPaths.length,
  '- Preview routes: '+count(previewRoutes,x=>x.pass)+' pass / '+count(previewRoutes,x=>x.status&&!x.pass)+' fail / '+count(previewRoutes,x=>x.error)+' unverified of '+previewPaths.length,
  '- Candidate-only Production routes expected 404: '+count(candidateOnlyOnProd,x=>x.status===404)+' / '+candidateOnly.length,
+ '- Production homepage TLS: '+(home?.tls?JSON.stringify(home.tls):'UNVERIFIED'),
+ '- Missing Production homepage security headers: '+(missingHeaders.length?missingHeaders.join(', '):'none'),
  '- Images: '+count(imageResults,x=>x.pass)+' pass / '+count(imageResults,x=>x.status&&!x.pass)+' fail / '+count(imageResults,x=>x.error)+' unverified of '+imageUrls.length,
  '- Unknown Production route: '+(unknownProd?'HTTP '+unknownProd.status+' '+(unknownProd.pass?'PASS':'FAIL'):'UNVERIFIED'),
  '- Unknown Preview route: '+(unknownPreview?'HTTP '+unknownPreview.status+' '+(unknownPreview.pass?'PASS':'FAIL'):'UNVERIFIED'),
