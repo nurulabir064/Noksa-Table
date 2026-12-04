@@ -1,0 +1,40 @@
+# NOKSHA TABLE Production monitoring
+
+## Schedule and scope
+
+The workflow `.github/workflows/production-monitor.yml` runs daily at 10:15 Asia/Dhaka, can be started manually, and runs on its dedicated branch push. It is read-only and uses Node.js built-ins; it does not install app dependencies.
+
+It does not place orders, submit forms, read secrets, modify files outside its own run, change repository settings, create PRs, edit environment variables, enable reservations/payments, or deploy.
+
+## Evidence collected
+
+- Reads `src/data.js`, `src/App.jsx`, `vercel.json`, and `src/config/site.js` from the exact Vercel-recorded Production source SHA.
+- Reads the current head SHA of the configured candidate PR (default #13) and repeats source-derived checks for that exact commit.
+- Compares the Production release branch head with the recorded Production deployment SHA and reports drift.
+- Probes the six public content routes, every unique dish route from Production and candidate sources, and a unique unknown route.
+- Captures HTTP status, redirect chain, final URL, elapsed time, content type, selected response/security headers, page title, and TLS certificate details when the handshake succeeds.
+- Checks unique dish, gallery, and hero image URLs (HEAD with ranged GET fallback), image content type, and CSP `img-src` compatibility.
+- Reports blank public phone/email and sample/demo location or opening-hour text as owner-controlled data gaps.
+
+## Interpretation
+
+- A content route passes only when it returns same-origin HTML HTTP 200.
+- The unknown route must return HTTP 404.
+- HTTP 5xx, unexpected route responses, cross-origin redirects, TLS verification failures, missing required homepage security headers, and CSP/image-origin mismatches are failures.
+- DNS/transport failures are marked UNVERIFIED. DNS failure across all route probes is explicitly not proof of a website outage.
+- Image content-type confirms reachability only; it does not confirm the photo depicts the right dish or renders correctly.
+- This workflow is not visual browser/device QA. It does not submit contact/order/reservation forms or validate order acceptance, stock, delivery coverage, delivery fee, minimum order, ETA, or actual opening hours.
+
+## Source reference maintenance
+
+The default `PRODUCTION_SOURCE_SHA` is `79c51071377506280fbe4cd5002d05ae00c513db`, taken from the verified Vercel Production deployment record `dpl_5m4wxZCSCiTfygocEddFWmL2mkPD`. Update it only after checking the latest Production deployment's exact commit SHA. The workflow compares it with `chore/sales-readiness-release-gates` and reports source drift.
+
+The candidate defaults to PR #13. The workflow fetches the current PR head SHA at run time. Use `workflow_dispatch` to select another candidate PR or override the site/source SHA.
+
+## Manual run
+
+GitHub → Actions → Daily Production Monitor → Run workflow. Defaults are prefilled. No new secret or environment variable is required.
+
+## Remaining independent monitoring
+
+GitHub Actions is independent of ChatGPT's browsing runtime, but it is not a dedicated third-party uptime provider. A separate uptime/website-monitoring provider is still needed for alerts from a second monitoring network. The connected Vercel integration remains the source for deployment state; this workflow does not require a Vercel token.
