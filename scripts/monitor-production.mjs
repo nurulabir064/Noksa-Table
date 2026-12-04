@@ -78,8 +78,10 @@ async function probeRoutes(base,paths,label,expectedStatus=200){
     hsts:r.headers['strict-transport-security']||null,csp:r.headers['content-security-policy']||null,
     xContentTypeOptions:r.headers['x-content-type-options']||null,xFrameOptions:r.headers['x-frame-options']||null,
     referrerPolicy:r.headers['referrer-policy']||null,permissionsPolicy:r.headers['permissions-policy']||null};
+   const sso=/vercel\.com\/(login|sso)|\/login\?/.test(r.finalUrl);
+   const restricted=label==='preview'&&(sso||[401,403].includes(r.status));
    const item={path,status:r.status,finalUrl:r.finalUrl,redirects:r.redirects,elapsedMs:r.elapsedMs,attempts:r.attempts,headers,tls:r.cert,
-    title:r.body.match(/<title[^>]*>(.*?)<\/title>/is)?.[1]?.replace(/\s+/g,' ').trim()||null,pass};
+    title:r.body.match(/<title[^>]*>(.*?)<\/title>/is)?.[1]?.replace(/\s+/g,' ').trim()||null,pass,unverified:restricted};
    results.push(item);
    if(!pass){
     const sso=/vercel\.com\/(login|sso)|\/login\?/.test(r.finalUrl);
@@ -103,9 +105,10 @@ async function probeUnknown(base,label){
  try{
   const path='/_noksha-monitor-unknown-'+Date.now(),r=await retry(()=>request(base+path));
   const pass=r.status===404&&new URL(r.finalUrl).origin===new URL(base).origin;
-  if(!pass&&label==='preview'&&/vercel\.com\/(login|sso)/.test(r.finalUrl))unverified.push('Preview unknown-route probe is SSO protected');
+  const restricted=label==='preview'&&(/vercel\.com\/(login|sso)/.test(r.finalUrl)||[401,403].includes(r.status));
+  if(restricted)unverified.push('Preview unknown-route probe is SSO protected');
   else if(!pass)failures.push(label+' unknown route expected same-origin HTTP 404; got '+r.status+' '+r.finalUrl);
-  return {path,status:r.status,finalUrl:r.finalUrl,pass};
+  return {path,status:r.status,finalUrl:r.finalUrl,pass,unverified:restricted};
  }catch(e){unverified.push(label+' unknown route: '+(e.code||'NETWORK_ERROR')+' '+e.message);return null;}
 }
 
