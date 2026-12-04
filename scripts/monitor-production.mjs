@@ -14,12 +14,13 @@ function once(input,method='GET',headers={}) {
  return new Promise((resolve,reject)=>{
   const url=new URL(input),transport=url.protocol==='https:'?https:http;
   const req=transport.request(url,{method,timeout:15000,headers:{'user-agent':'NOKSHA-TABLE-monitor/1.0',...headers}},res=>{
+   const socket=res.socket;
+   const cert=url.protocol==='https:'&&socket?.getPeerCertificate?socket.getPeerCertificate():null;
+   const tls=cert?.valid_to?{authorized:socket.authorized===true,error:socket.authorizationError||null,expiry:cert.valid_to,issuer:cert.issuer?.O||cert.issuer?.CN||null}:null;
    const chunks=[];let bytes=0;
    res.on('data',c=>{if(bytes<2*1024*1024)chunks.push(c.subarray(0,2*1024*1024-bytes));bytes+=c.length;});
    res.on('end',()=>{
-    const cert=url.protocol==='https:'&&res.socket?.getPeerCertificate?res.socket.getPeerCertificate():null;
-    resolve({status:res.statusCode||0,headers:res.headers,body:Buffer.concat(chunks).toString('utf8'),
-     cert:cert?.valid_to?{authorized:res.socket.authorized===true,error:res.socket.authorizationError||null,expiry:cert.valid_to,issuer:cert.issuer?.O||cert.issuer?.CN||null}:null});
+    resolve({status:res.statusCode||0,headers:res.headers,body:Buffer.concat(chunks).toString('utf8'),cert:tls});
    });
   });
   req.on('timeout',()=>req.destroy(Object.assign(new Error('15s timeout'),{code:'ETIMEDOUT'})));
@@ -83,7 +84,8 @@ async function probeRoutes(base,paths,label,expectedStatus=200){
    if(!pass){
     const sso=/vercel\.com\/(login|sso)|\/login\?/.test(r.finalUrl);
     if(label==='preview'&&(sso||[401,403].includes(r.status)))unverified.push('Preview access restricted for '+path+' ('+r.status+' '+r.finalUrl+')');
-    else failures.push(label+' '+path+': expected same-origin HTML 200; got '+r.status+' '+type+' final '+r.finalUrl);
+    else if(label==='candidate-only-on-production'&&r.status===200)unverified.push('Candidate-only route already exists on Production; reconcile deployed source SHA: '+path);
+    else failures.push(label+' '+path+': expected '+expectedStatus+'; got '+r.status+' '+type+' final '+r.finalUrl);
    }
    if(r.cert&&(!r.cert.authorized||new Date(r.cert.expiry)<=new Date()))failures.push(label+' '+path+': invalid/expired TLS '+JSON.stringify(r.cert));
    if(label==='production'&&['/','/about','/contact'].includes(path))
