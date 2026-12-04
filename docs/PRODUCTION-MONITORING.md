@@ -22,7 +22,7 @@ It does not place orders, submit forms, read secrets, modify files outside its o
 - Candidate-only dish routes are expected to return 404 on Production until release; they are tested for HTTP 200 on the candidate Preview URL.
 - The unknown route must return HTTP 404 on both environments.
 - HTTP 5xx, unexpected route responses, cross-origin redirects, TLS verification failures, missing required homepage security headers, and CSP/image-origin mismatches are failures.
-- DNS/transport failures are marked UNVERIFIED. DNS failure across all route probes is explicitly not proof of a website outage.
+- DNS/transport failures and Vercel SSO/401/403 restrictions on Preview routes are marked UNVERIFIED. DNS failure across all Production route probes is explicitly not proof of a website outage. The workflow does not bypass or disable Preview protection.
 - Image content-type confirms reachability only; it does not confirm the photo depicts the right dish or renders correctly.
 - This workflow is not visual browser/device QA. It does not submit contact/order/reservation forms or validate order acceptance, stock, delivery coverage, delivery fee, minimum order, ETA, or actual opening hours.
 
