@@ -7,7 +7,7 @@ const prodSite=(process.env.SITE_URL||'https://noksa-table.vercel.app').replace(
 const previewSite=(process.env.CANDIDATE_SITE_URL||'https://noksa-table-n69a541wr-nurulabir064.vercel.app').replace(/\/$/,'');
 const prodSha=process.env.PRODUCTION_SOURCE_SHA||'79c51071377506280fbe4cd5002d05ae00c513db';
 const prodBranch=process.env.PRODUCTION_BRANCH||'chore/sales-readiness-release-gates';
-const candidatePr=Number(process.env.CANDIDATE_PR||13);
+const candidatePr=Number(process.env.CANDIDATE_PR||13),token=process.env.GITHUB_TOKEN;
 const failures=[],unverified=[],stale=[],sources={};
 
 function once(input,method='GET',headers={}) {
@@ -65,6 +65,7 @@ async function retry(fn){
 }
 async function api(path){
  const h={accept:'application/vnd.github+json','x-github-api-version':'2022-11-28'};
+ if(token)h.authorization='Bearer '+token;
  const r=await retry(()=>request('https://api.github.com/repos/'+repo+'/'+path,'GET',h));
  if(r.status!==200)throw new Error('GitHub API '+path+' HTTP '+r.status);
  return JSON.parse(r.body);
