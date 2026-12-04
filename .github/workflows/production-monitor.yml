@@ -56,7 +56,6 @@ jobs:
           node-version: 24
       - name: Run read-only Production monitor
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           SITE_URL: ${{ inputs.site_url || 'https://noksa-table.vercel.app' }}
           CANDIDATE_PR: ${{ inputs.candidate_pr || '13' }}
